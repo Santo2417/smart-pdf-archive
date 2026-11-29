@@ -4,7 +4,7 @@
 
 Build a local-first application for organizing and searching a user's PDF archive. The planned application uses Python 3 and Streamlit, extracts text from PDFs, applies local OCR when needed, stores searchable metadata and processing history in SQLite, and provides a usable interface for importing, reviewing, and finding documents.
 
-This repository currently contains only `README.md`; the structure below is a plan for future implementation, not a claim about files that already exist. Follow the user's approved requirements and privacy expectations. Keep each change focused on the requested development phase. Do not begin application implementation until the user approves it.
+The following files and directories currently exist: `AGENTS.md`, `README.md`, `REQUIREMENTS.md`, `PROJECT_STRUCTURE.md`, `PROJECT_STRUCTURE_OVERVIEW.md`, `.gitignore`, `requirements.txt`, `src/smart_pdf_archive/` (with `__init__.py`, `config.py`, and `pdf_intake.py`), and `tests/` (with `conftest.py`, `test_config.py`, and `test_pdf_intake.py`). Other application modules and runtime data directories shown in the planned structure below have not yet been implemented. Future implementation must follow the user's approved requirements and proceed only with approval for each development phase. Keep each change focused on the requested development phase. Do not begin application implementation until the user approves it.
 
 ## Core architecture and technology
 
@@ -31,6 +31,7 @@ smart-pdf-archive/
 │   └── smart_pdf_archive/
 │       ├── __init__.py
 │       ├── config.py
+│       ├── pdf_intake.py             # read-only Phase 3 validation and inspection
 │       ├── database.py
 │       ├── pdf_processing.py
 │       ├── ocr.py
@@ -97,7 +98,7 @@ These are planned commands; do not create source code, install packages, or clai
 - Prefer embedded text extraction when the PDF contains usable text. Use OCR locally only for pages with absent or unusable text, unless the user explicitly chooses otherwise.
 - Render only the pages needed for OCR, at a documented and bounded resolution. Apply Pillow preprocessing only as needed, and avoid retaining intermediate images longer than necessary.
 - Configure OCR language explicitly and report missing Tesseract or language data clearly. Preserve page boundaries and associate extracted text with its source page.
-- Record processing state and errors without treating OCR output as verified truth. Make extracted text searchable while preserving provenance and uncertainty.
+- Record processing state and errors without treating OCR output as verified truth. Version 1 search must use metadata only. Never store or index extracted PDF text or OCR output. Treat extracted and OCR text as temporary processing data and discard it after metadata extraction, including on error paths. Preserve provenance and uncertainty for metadata fields, not document text.
 - Test text-based, scanned, mixed-content, empty, malformed, encrypted, and oversized PDFs using synthetic fixtures. Do not use real confidential documents in tests.
 
 ## Database and file operation rules
