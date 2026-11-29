@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ntpath
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -89,10 +88,10 @@ class Settings:
             self.managed_output_root, name="managed_output_root"
         )
         if archive_root is not None and output_root is not None:
-            archive_key = ntpath.normcase(ntpath.normpath(str(archive_root)))
-            output_key = ntpath.normcase(ntpath.normpath(str(output_root)))
+            archive_key = os.path.normcase(os.path.normpath(str(archive_root)))
+            output_key = os.path.normcase(os.path.normpath(str(output_root)))
             try:
-                common_root = ntpath.commonpath((archive_key, output_key))
+                common_root = os.path.commonpath((archive_key, output_key))
             except ValueError:
                 common_root = None
             if common_root in (archive_key, output_key):

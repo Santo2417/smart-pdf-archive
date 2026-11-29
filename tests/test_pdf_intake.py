@@ -33,6 +33,31 @@ def _make_pdf(fitz, path: Path, page_count: int = 1) -> None:
         document.close()
 
 
+def _make_zero_page_pdf() -> bytes:
+    objects = (
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [] /Count 0 >>",
+    )
+    pdf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for object_number, body in enumerate(objects, start=1):
+        offsets.append(len(pdf))
+        pdf.extend(f"{object_number} 0 obj\n".encode("ascii"))
+        pdf.extend(body + b"\nendobj\n")
+
+    xref_offset = len(pdf)
+    pdf.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+    pdf.extend(b"0000000000 65535 f \n")
+    for offset in offsets[1:]:
+        pdf.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    trailer = (
+        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n"
+        f"startxref\n{xref_offset}\n%%EOF\n"
+    )
+    pdf.extend(trailer.encode("ascii"))
+    return bytes(pdf)
+
+
 def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -113,11 +138,10 @@ def test_malformed_or_truncated_pdf_is_rejected(
 
 def test_empty_pdf_document_is_rejected(fitz, tmp_path: Path) -> None:
     source = tmp_path / "zero_pages.pdf"
-    document = fitz.open()
-    try:
-        document.save(str(source))
-    finally:
-        document.close()
+    pdf_bytes = _make_zero_page_pdf()
+    with fitz.open(stream=pdf_bytes, filetype="pdf") as document:
+        assert document.page_count == 0
+    source.write_bytes(pdf_bytes)
     before = _digest(source)
 
     with pytest.raises(PDFIntakeError) as error:
