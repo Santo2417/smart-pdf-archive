@@ -4,7 +4,7 @@
 
 Build a local-first application for organizing and searching a user's PDF archive. The planned application uses Python 3 and Streamlit, extracts text from PDFs, applies local OCR when needed, stores searchable metadata and processing history in SQLite, and provides a usable interface for importing, reviewing, and finding documents.
 
-The following files and directories currently exist: `AGENTS.md`, `README.md`, `REQUIREMENTS.md`, `PROJECT_STRUCTURE.md`, `PROJECT_STRUCTURE_OVERVIEW.md`, `.gitignore`, `requirements.txt`, `src/smart_pdf_archive/` (with `__init__.py`, `config.py`, and `pdf_intake.py`), and `tests/` (with `conftest.py`, `test_config.py`, and `test_pdf_intake.py`). Other application modules and runtime data directories shown in the planned structure below have not yet been implemented. Future implementation must follow the user's approved requirements and proceed only with approval for each development phase. Keep each change focused on the requested development phase. Do not begin application implementation until the user approves it.
+The repository currently includes the Phase 2 foundation and Phase 3 intake, plus Phase 4 text/OCR processing modules and their tests as they are implemented. Planned later-phase modules such as SQLite persistence, Streamlit UI, file operations, and runtime data directories are not implemented. Future implementation must follow the user's approved requirements and proceed only with approval for each development phase. Keep each change focused on the requested development phase.
 
 ## Core architecture and technology
 
@@ -32,13 +32,15 @@ smart-pdf-archive/
 │       ├── __init__.py
 │       ├── config.py
 │       ├── pdf_intake.py             # read-only Phase 3 validation and inspection
+│       ├── pdf_processing.py         # Phase 4 transient text/OCR processing and metadata candidates
+│       ├── metadata.py               # Phase 4 candidate values and provenance
+│       ├── ocr.py                    # Phase 4 bounded local Tesseract adapter
 │       ├── database.py
-│       ├── pdf_processing.py
-│       ├── ocr.py
 │       ├── file_storage.py
 │       └── audit.py
 ├── tests/
 │   ├── conftest.py
+│   ├── test_metadata.py
 │   ├── test_pdf_processing.py
 │   ├── test_ocr.py
 │   ├── test_database.py

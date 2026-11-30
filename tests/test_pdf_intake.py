@@ -14,6 +14,7 @@ from smart_pdf_archive.pdf_intake import (
     PDFIntakeError,
     PDFIntakeErrorCode,
     inspect_pdf,
+    open_validated_pdf,
 )
 
 
@@ -362,3 +363,106 @@ def test_missing_and_non_regular_sources_fail_structurally(tmp_path: Path) -> No
     with pytest.raises(PDFIntakeError) as directory_error:
         inspect_pdf(tmp_path)
     assert directory_error.value.code is PDFIntakeErrorCode.NOT_REGULAR_FILE
+
+
+def _fake_intake_document(*, close_error: BaseException | None = None):
+    class Document:
+        is_encrypted = False
+        needs_pass = False
+        page_count = 1
+
+        def close(self) -> None:
+            if close_error is not None:
+                raise close_error
+
+    return Document()
+
+
+def test_open_validated_pdf_preserves_body_error_and_closes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "synthetic.pdf"
+    source.write_bytes(b"%PDF-1.7\nsynthetic")
+    document = _fake_intake_document()
+    closed: list[bool] = []
+    original_close = document.close
+    document.close = lambda: (closed.append(True), original_close())[1]
+    monkeypatch.setattr(pdf_intake, "_open_document", lambda _: document)
+    failure = RuntimeError("synthetic body failure")
+
+    with pytest.raises(RuntimeError) as caught:
+        with open_validated_pdf(source):
+            raise failure
+
+    assert caught.value is failure
+    assert closed == [True]
+
+
+def test_open_validated_pdf_preserves_body_error_when_close_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "synthetic.pdf"
+    source.write_bytes(b"%PDF-1.7\nsynthetic")
+    close_failure = RuntimeError("private close detail")
+    monkeypatch.setattr(
+        pdf_intake,
+        "_open_document",
+        lambda _: _fake_intake_document(close_error=close_failure),
+    )
+    failure = RuntimeError("primary body failure")
+
+    with pytest.raises(RuntimeError) as caught:
+        with open_validated_pdf(source):
+            raise failure
+
+    assert caught.value is failure
+    assert caught.value.__notes__ == ["PDF document closure also failed."]
+    assert "private close detail" not in str(caught.value)
+    assert str(source) not in str(caught.value)
+
+
+@pytest.mark.parametrize("error_type", [KeyboardInterrupt, SystemExit])
+def test_open_validated_pdf_preserves_baseexception_during_validation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    error_type: type[BaseException],
+) -> None:
+    source = tmp_path / "synthetic.pdf"
+    source.write_bytes(b"%PDF-1.7\nsynthetic")
+    primary_failure = error_type("primary validation interrupt")
+    close_failure = RuntimeError("private close detail")
+
+    class InterruptingDocument:
+        is_encrypted = False
+        needs_pass = False
+
+        @property
+        def page_count(self) -> int:
+            raise primary_failure
+
+        def close(self) -> None:
+            raise close_failure
+
+    monkeypatch.setattr(pdf_intake, "_open_document", lambda _: InterruptingDocument())
+    with pytest.raises(error_type) as caught:
+        with open_validated_pdf(source):
+            pytest.fail("Validation interruption must prevent yielding")
+
+    assert caught.value is primary_failure
+    assert caught.value.__notes__ == ["PDF document closure also failed."]
+    assert "private close detail" not in str(caught.value)
+
+
+def test_open_validated_pdf_keeps_validation_error_when_close_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "synthetic.pdf"
+    source.write_bytes(b"%PDF-1.7\nsynthetic")
+    close_failure = RuntimeError("private close detail")
+    document = _fake_intake_document(close_error=close_failure)
+    document.is_encrypted = True
+    monkeypatch.setattr(pdf_intake, "_open_document", lambda _: document)
+    with pytest.raises(PDFIntakeError) as caught:
+        inspect_pdf(source)
+    assert caught.value.code is PDFIntakeErrorCode.ENCRYPTED
+    assert caught.value.__notes__ == ["PDF document closure also failed."]

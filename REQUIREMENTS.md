@@ -1,6 +1,6 @@
 # Smart PDF Archive Assistant — Requirements and Design Draft
 
-**Status:** Phase 1 requirements approved. Phase 2 project foundation implemented and tested. Phase 3 safe PDF intake implemented; parser-backed verification remains pending because the local Windows environment blocks the PyMuPDF native extension. The GitHub Actions workflow is prepared but has not yet run. This document records the approved v1 baseline. Remaining decisions are marked **Open** and must be reviewed before the affected implementation phase.
+**Status:** Phase 1 requirements approved. Phase 2 foundation implemented and tested. Phase 3 intake implementation is present; its parser-backed CI verification passed on the prior main revision (31 passed, no skips), while the local Windows native extension remains blocked by Application Control. Phase 4 text/OCR implementation and synthetic/integration tests are present in the current working tree. Phase 4 parser/OCR tests have not yet been verified in this Windows environment, and the updated Phase 4 GitHub Actions workflow has not yet run. This document records the approved v1 baseline. Remaining decisions are marked **Open** and must be reviewed before the affected implementation phase.
 
 ## Purpose and scope
 
@@ -20,6 +20,7 @@ The initial feature path is:
 - **Platform and Python:** Windows 10/11, 64-bit; Python 3.11–3.13.
 - **PDF limits:** 50 MB maximum size and 500 pages by default; both limits are configurable. For Phase 3, MB uses a binary boundary: 1 MB = 1,048,576 bytes, the exact size limit is accepted, and larger files are rejected.
 - **OCR languages:** Local Tesseract languages Indonesian (`ind`) and English (`eng`).
+- **Phase 4 OCR bounds:** Render at 150 DPI; reject rendered pages above 4,096 pixels in either dimension or 12,000,000 pixels total. Limit OCR to 30 seconds per page and 15 minutes per document.
 - **Search:** Metadata-only. Full-text PDF search is out of scope.
 - **Storage locations:** The user configures the archive location and a separate managed-output location.
 - **Originals:** The application must never modify, move, or delete original PDFs.
@@ -59,9 +60,9 @@ The user can import a PDF, see validation and processing status, review extracte
 
 - **Phase 2 — Project foundation:** approved dependency manifest, configuration, ignore rules, and minimal package/test structure.
 - **Phase 3 — Safe PDF intake (implemented):** content-signature and PyMuPDF validation, configurable byte/page bounds, read-only structural inspection, and synthetic tests confirming source bytes remain unchanged.
-- **Phase 4 — Text extraction and OCR:** PyMuPDF extraction plus bounded local Tesseract OCR with page provenance.
+- **Phase 4 — Text extraction and OCR (implemented in current working tree; verification pending):** quality-assessed PyMuPDF extraction and bounded local Tesseract OCR with metadata provenance. The processing result contains metadata candidates and page status only, never full extracted/OCR text.
 - **Phase 5 — Persistence and audit:** versioned SQLite schema, parameterized access, and non-sensitive audit history.
 - **Phase 6 — Streamlit interface:** import, status, review, and search flows.
 - **Phase 7 — Hardening and documentation:** path containment, failure handling, privacy checks, setup instructions, full test suite, and startup verification where dependencies are available.
 
-No later phase has started. Phase 3 implementation is complete, but parser-backed verification remains pending. Later phases must wait for review and explicit approval.
+Phase 5 and later have not started. Phase 4 parser-backed and real OCR integration verification remains pending; the updated CI workflow is prepared but has not run. Later phases must wait for review and explicit approval.

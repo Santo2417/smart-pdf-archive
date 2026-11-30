@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import os
 import stat
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from typing import Iterator
 
 from smart_pdf_archive.config import DEFAULT_SETTINGS, Settings
 
@@ -40,6 +42,7 @@ class PDFIntakeErrorCode(str, Enum):
     TOO_MANY_PAGES = "page_limit_exceeded"
     PYMUPDF_UNAVAILABLE = "pymupdf_unavailable"
     DOCUMENT_CLOSE_FAILED = "document_close_failed"
+    PROCESSING_FAILED = "processing_failed"
 
 
 _ERROR_MESSAGES = {
@@ -58,6 +61,7 @@ _ERROR_MESSAGES = {
     PDFIntakeErrorCode.TOO_MANY_PAGES: "The PDF exceeds the configured page limit.",
     PDFIntakeErrorCode.PYMUPDF_UNAVAILABLE: "PyMuPDF is unavailable for local inspection.",
     PDFIntakeErrorCode.DOCUMENT_CLOSE_FAILED: "The PDF inspection handle could not be closed.",
+    PDFIntakeErrorCode.PROCESSING_FAILED: "PDF metadata processing failed.",
 }
 
 
@@ -73,6 +77,15 @@ class PDFIntakeError(Exception):
 class PDFInspection:
     """Non-sensitive structural facts about an inspected PDF."""
 
+    file_size_bytes: int
+    page_count: int
+
+
+@dataclass(frozen=True)
+class ValidatedPDFDocument:
+    """An open PyMuPDF document backed by the exact bytes intake validated."""
+
+    document: object
     file_size_bytes: int
     page_count: int
 
@@ -119,17 +132,18 @@ def _read_source(source_path: Path, byte_limit: int) -> bytes:
         raise PDFIntakeError(PDFIntakeErrorCode.INACCESSIBLE) from None
 
 
-def inspect_pdf(
+@contextmanager
+def open_validated_pdf(
     source_path: str | os.PathLike[str],
     settings: Settings = DEFAULT_SETTINGS,
-) -> PDFInspection:
-    """Validate and inspect a PDF without modifying or extracting its text.
+) -> Iterator[ValidatedPDFDocument]:
+    """Open one validated, read-only byte snapshot for downstream processing.
 
     The source is opened read-only and read into bounded memory. The PDF header
     must occur within the first 1,024 bytes, and PyMuPDF must successfully open
-    those same bytes as a PDF. No filename extension is trusted. The document
-    handle is closed on all post-open paths. The returned result contains no
-    source path or document content.
+    those same bytes as a PDF. No filename extension is trusted. The open
+    document is closed on every path after PyMuPDF opens it. Neither the source
+    path nor document contents are placed in the yielded session.
     """
     try:
         path = Path(source_path)
@@ -148,8 +162,7 @@ def inspect_pdf(
     except Exception:
         raise PDFIntakeError(PDFIntakeErrorCode.PDF_OPEN_FAILED) from None
 
-    inspection_error: PDFIntakeError | None = None
-    result: PDFInspection | None = None
+    primary_error: BaseException | None = None
     try:
         try:
             if bool(document.is_encrypted) or bool(document.needs_pass):
@@ -159,26 +172,55 @@ def inspect_pdf(
                 raise PDFIntakeError(PDFIntakeErrorCode.EMPTY_PDF)
             if page_count > settings.max_pdf_pages:
                 raise PDFIntakeError(PDFIntakeErrorCode.TOO_MANY_PAGES)
-            result = PDFInspection(file_size_bytes=len(pdf_bytes), page_count=page_count)
-        except PDFIntakeError as error:
-            inspection_error = error
-        except Exception:
-            inspection_error = PDFIntakeError(
-                PDFIntakeErrorCode.PDF_INSPECTION_FAILED
+            session = ValidatedPDFDocument(
+                document=document,
+                file_size_bytes=len(pdf_bytes),
+                page_count=page_count,
             )
+        except PDFIntakeError as error:
+            primary_error = error
+            raise
+        except Exception:
+            primary_error = PDFIntakeError(PDFIntakeErrorCode.PDF_INSPECTION_FAILED)
+            raise primary_error from None
+        except BaseException as error:
+            primary_error = error
+            raise
+        try:
+            yield session
+        except BaseException as error:
+            primary_error = error
+            raise
     finally:
         try:
             document.close()
         except Exception:
-            if inspection_error is None:
-                inspection_error = PDFIntakeError(
+            if primary_error is None:
+                raise PDFIntakeError(
                     PDFIntakeErrorCode.DOCUMENT_CLOSE_FAILED
-                )
+                ) from None
             else:
-                inspection_error.add_note("PDF document closure also failed.")
+                primary_error.add_note("PDF document closure also failed.")
+        except BaseException:
+            if primary_error is None:
+                raise PDFIntakeError(
+                    PDFIntakeErrorCode.DOCUMENT_CLOSE_FAILED
+                ) from None
+            primary_error.add_note("PDF document closure also failed.")
 
-    if inspection_error is not None:
-        raise inspection_error from None
-    if result is None:
-        raise PDFIntakeError(PDFIntakeErrorCode.PDF_INSPECTION_FAILED) from None
-    return result
+
+def inspect_pdf(
+    source_path: str | os.PathLike[str],
+    settings: Settings = DEFAULT_SETTINGS,
+) -> PDFInspection:
+    """Validate and inspect a PDF without modifying or extracting its text.
+
+    This convenience function uses the same validated byte snapshot and
+    document lifecycle as Phase 4 processing, then returns non-sensitive
+    structural facts only.
+    """
+    with open_validated_pdf(source_path, settings) as validated:
+        return PDFInspection(
+            file_size_bytes=validated.file_size_bytes,
+            page_count=validated.page_count,
+        )
