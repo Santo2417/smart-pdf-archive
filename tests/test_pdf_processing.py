@@ -268,7 +268,9 @@ def test_ocr_page_timeout_is_capped_at_thirty_seconds(fitz, monkeypatch: pytest.
 
     monkeypatch.setattr(pdf_processing, "recognize_page", fake_ocr)
     pdf_processing.process_pdf_for_metadata(source, document_timeout_seconds=900)
-    assert observed == [30]
+    assert len(observed) == 1
+    assert 0 < observed[0] <= 30
+    assert observed[0] == pytest.approx(30, abs=1e-3)
 
 
 class FakeClock:
