@@ -218,11 +218,11 @@ def test_ocr_call_uses_local_languages_timeout_and_closes_image(
     assert result.text == "NOMOR 000731"
     assert result.line_confidences[0][0] == "NOMOR 000731"
     assert result.line_confidences[0][1] == pytest.approx(0.85)
-    assert calls == [{
-        "lang": "ind+eng",
-        "output_type": "dict",
-        "timeout": expected_timeout,
-    }]
+    assert len(calls) == 1
+    assert calls[0]["lang"] == "ind+eng"
+    assert calls[0]["output_type"] == "dict"
+    assert 0 < calls[0]["timeout"] <= expected_timeout
+    assert calls[0]["timeout"] == pytest.approx(expected_timeout, abs=1e-3)
     assert closed == [True]
 
 

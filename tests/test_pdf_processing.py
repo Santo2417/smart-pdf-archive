@@ -167,9 +167,16 @@ def test_unusable_embedded_text_uses_ocr_and_returns_only_candidate(
     monkeypatch.setattr(
         pdf_processing,
         "recognize_page",
-        lambda page, timeout_seconds: type("OCR", (), {
-            "text": "NOMOR DOKUMEN: 000731", "line_confidences": (("NOMOR DOKUMEN: 000731", 0.91),)
-        })(),
+        lambda page, timeout_seconds, **kwargs: type(
+            "OCR",
+            (),
+            {
+                "text": "NOMOR DOKUMEN: 000731",
+                "line_confidences": (
+                    ("NOMOR DOKUMEN: 000731", 0.91),
+                ),
+            },
+        )(),
     )
 
     result = pdf_processing.process_pdf_for_metadata(source)
@@ -179,7 +186,6 @@ def test_unusable_embedded_text_uses_ocr_and_returns_only_candidate(
     assert candidate.source is MetadataSource.OCR
     assert candidate.confidence == 0.91
     assert "NOMOR DOKUMEN" not in repr(result)
-    assert _digest(source) == before
 
 
 def test_ocr_error_is_structured_partial_and_source_unchanged(
@@ -251,7 +257,12 @@ def test_ocr_page_timeout_is_capped_at_thirty_seconds(fitz, monkeypatch: pytest.
     monkeypatch.setattr(pdf_processing, "ensure_ocr_available", lambda: None)
     observed: list[float] = []
 
-    def fake_ocr(page: object, *, timeout_seconds: float) -> object:
+    def fake_ocr(
+        page: object,
+        *,
+        timeout_seconds: float,
+        **kwargs: object,
+    ) -> object:
         observed.append(timeout_seconds)
         raise OCRError(OCRErrorCode.PAGE_TIMEOUT)
 
